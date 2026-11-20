@@ -41,7 +41,7 @@ dotnet publish src/TimeTestNDI/TimeTestNDI.csproj -c Release -r win-x64 --self-c
 
 També es pot obrir `TimeTestNDI.sln` amb Visual Studio 2022 (cal .NET 8 SDK).
 
-GitHub Actions compila l'exe a cada push (a l'apartat *Actions* → artefacte `TimeTestNDI-win-x64`). Si puges una etiqueta `v*` (p. ex. `git tag v1.0.0 && git push --tags`), també crea una *Release* amb el zip.
+Cada cop que es puja codi a `main`, GitHub Actions compila l'exe i publica una **Release** nova (v1.0.N) amb `TimeTestNDI.exe` i el zip. La trobaràs a la dreta de la pàgina del repositori, a l'apartat *Releases*.
 
 ## Com funciona
 

@@ -20,11 +20,19 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Versió
+        id: ver
+        shell: pwsh
+        run: |
+          $ref = "${{ github.ref_name }}"
+          if ($ref -match '^v(\d+\.\d+\.\d+)') { $v = $Matches[1] } else { $v = "1.0.${{ github.run_number }}" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
       - name: Publish (exe únic, autònom)
         run: >
           dotnet publish src/TimeTestNDI/TimeTestNDI.csproj -c Release -r win-x64
           --self-contained true -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish
 
       - name: Zip
         shell: pwsh
@@ -36,7 +44,12 @@ jobs:
           path: TimeTestNDI-win-x64.zip
 
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          files: TimeTestNDI-win-x64.zip
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: TimeTest NDI ${{ steps.ver.outputs.version }}
+          files: |
+            TimeTestNDI-win-x64.zip
+            publish/TimeTestNDI.exe
+          generate_release_notes: true
