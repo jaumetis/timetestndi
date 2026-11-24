@@ -1,45 +1,48 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 
 namespace TimeTestNDI.Rendering;
 
 /// <summary>
 /// Dibuixa el patró de proves de timing. La part estàtica es pinta una sola
 /// vegada en un buffer de fons i, a cada quadre, es copia i s'hi afegeixen
-/// els elements que es mouen.
+/// els elements que es mouen. La geometria és a <see cref="PatternLayout"/>
+/// i cada lletra s'escala perquè el seu text càpiga al seu rectangle.
 /// </summary>
 internal sealed class PatternRenderer : IDisposable
 {
     private const int CodeBits = 24;
+    private const string Mono = "Consolas";
 
     private readonly int _w, _h;
     private readonly FrameRate _rate;
     private readonly bool _dropFrame;
     private readonly FrameBuffer _background;
+    private readonly PatternLayout _l;
+    private readonly float _u;
+    private readonly string _digits;
 
-    // Disseny
-    private readonly float _u, _m;
-    private readonly RectangleF _header, _bigNumber, _timecode, _flashBox, _ladder, _scanBand,
-        _infoRow, _bars, _code;
-    private readonly PointF _circleCenter;
-    private readonly float _circleR;
+    // Lletres (cadascuna ajustada al seu espai)
+    private readonly Font _fTitle, _fHeaderInfo, _fBig, _fTc, _fInfoRow, _fLabel, _fBeep, _fLadder;
 
-    // Recursos
-    private readonly Font _fTitle, _fInfo, _fBig, _fTc, _fMid, _fSmall, _fLadder;
     private readonly SolidBrush _bText = new(Color.White);
     private readonly SolidBrush _bDim = new(Color.FromArgb(150, 150, 160));
     private readonly SolidBrush _bAccent = new(Color.FromArgb(0, 200, 255));
     private readonly SolidBrush _bAccentDim = new(Color.FromArgb(0, 70, 95));
     private readonly SolidBrush _bHighlight = new(Color.FromArgb(255, 190, 0));
-    private readonly SolidBrush _bFlash = new(Color.White);
     private readonly SolidBrush _bBlack = new(Color.Black);
-    private readonly SolidBrush _bCodeOff = new(Color.FromArgb(30, 30, 30));
-    private readonly StringFormat _center = new() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-    private readonly StringFormat _left = new() { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center };
-    private readonly StringFormat _right = new() { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
+    private readonly SolidBrush _bCodeOff = new(Color.FromArgb(34, 34, 38));
+    private readonly SolidBrush _bPanel = new(Color.FromArgb(26, 26, 32));
+    private readonly StringFormat _center = new(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+    private readonly StringFormat _left = new(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+    private readonly StringFormat _right = new(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
 
-    private static readonly Color Bg = Color.FromArgb(18, 18, 22);
-    private static readonly Color Grid = Color.FromArgb(36, 36, 44);
+    private static readonly Color Bg = Color.FromArgb(16, 16, 20);
+
+    private readonly string _headerInfo, _ladderText, _scanText, _codeText;
+    private const string CircleText = "1 volta = 1 segon";
+    private const string FlashText = "FLAIX + BEEP";
 
     public PatternRenderer(int width, int height, FrameRate rate, bool dropFrame, string sourceName)
     {
@@ -47,122 +50,148 @@ internal sealed class PatternRenderer : IDisposable
         _h = height;
         _rate = rate;
         _dropFrame = dropFrame && rate.SupportsDropFrame;
+        _l = new PatternLayout(width, height);
+        _u = Math.Min(height / 1080f, width / 1920f);
+        int n = rate.Nominal;
+        _digits = n >= 100 ? "000" : "00";
 
-        float W = width, H = height;
-        _u = Math.Min(H / 1080f, W / 1920f);
-        _m = 0.02f * W;
-
-        _header = new RectangleF(_m, 0.015f * H, W - 2 * _m, 0.075f * H);
-
-        _circleR = Math.Min(0.14f * H, 0.13f * W);
-        _circleCenter = new PointF(Math.Max(0.15f * W, _m + _circleR), 0.265f * H);
-
-        float flashS = Math.Min(0.26f * H, 0.2f * W);
-        float flashCx = Math.Min(0.85f * W, W - _m - flashS / 2);
-        _flashBox = new RectangleF(flashCx - flashS / 2, _circleCenter.Y - flashS / 2, flashS, flashS);
-
-        float midL = _circleCenter.X + _circleR + _m, midR = _flashBox.Left - _m;
-        _bigNumber = new RectangleF(midL, 0.10f * H, midR - midL, 0.24f * H);
-        _timecode = new RectangleF(midL, 0.335f * H, midR - midL, 0.085f * H);
-
-        _ladder = new RectangleF(_m, 0.465f * H, W - 2 * _m, 0.07f * H);
-        _scanBand = new RectangleF(_m, 0.585f * H, W - 2 * _m, 0.11f * H);
-        _infoRow = new RectangleF(_m, 0.725f * H, W - 2 * _m, 0.07f * H);
-        _bars = new RectangleF(_m, 0.82f * H, W - 2 * _m, 0.07f * H);
-        _code = new RectangleF(_m, 0.91f * H, W - 2 * _m, 0.065f * H);
-
-        const string mono = "Consolas";
-        _fTitle = new Font(mono, Math.Max(8, 46 * _u), FontStyle.Bold, GraphicsUnit.Pixel);
-        _fInfo = new Font(mono, Math.Max(7, 26 * _u), FontStyle.Regular, GraphicsUnit.Pixel);
-        _fBig = new Font(mono, Math.Max(20, Math.Min(_bigNumber.Height * 0.95f, _bigNumber.Width * 0.5f)), FontStyle.Bold, GraphicsUnit.Pixel);
-        _fTc = new Font(mono, Math.Max(10, Math.Min(_timecode.Height * 0.85f, _timecode.Width / 7.5f)), FontStyle.Bold, GraphicsUnit.Pixel);
-        _fMid = new Font(mono, Math.Max(8, 40 * _u), FontStyle.Bold, GraphicsUnit.Pixel);
-        _fSmall = new Font(mono, Math.Max(6, 19 * _u), FontStyle.Regular, GraphicsUnit.Pixel);
-        float boxW = _ladder.Width / rate.Nominal;
-        _fLadder = new Font(mono, Math.Max(5, Math.Min(boxW * 0.42f, 24 * _u)), FontStyle.Bold, GraphicsUnit.Pixel);
+        _headerInfo = $"{sourceName}  ·  {_w}x{_h}  ·  {_rate.Label} fps{(_dropFrame ? " DF" : "")}";
+        _ladderText = $"ESCALA DE QUADRES  0–{n - 1}";
+        _scanText = "BARRA D'ESCOMBRAT  ·  un pas per quadre";
+        _codeText = $"CODI BINARI DEL QUADRE  ·  {CodeBits} bits, MSB a l'esquerra";
 
         _background = new FrameBuffer(width, height);
-        DrawStatic(_background.Graphics, sourceName);
+        var g = _background.Graphics;
+
+        _fTitle = Fit(g, FontStyle.Bold, "TIMETEST NDI", _l.HeaderTitle.Size, _l.HeaderTitle.Height * 0.8f);
+        _fHeaderInfo = Fit(g, FontStyle.Regular, _headerInfo, _l.HeaderInfo.Size, _l.HeaderTitle.Height * 0.5f);
+        _fBig = Fit(g, FontStyle.Bold, _digits, _l.BigNumber.Size, float.MaxValue);
+        _fTc = Fit(g, FontStyle.Bold, n >= 100 ? "00:00:00:000" : "00:00:00:00", _l.Timecode.Size, float.MaxValue);
+
+        // Rellotge i comptador amb la mateixa mida
+        var a = Fit(g, FontStyle.Bold, "PC 00:00:00.000", _l.InfoLeft.Size, _l.InfoLeft.Height * 0.75f);
+        var b = Fit(g, FontStyle.Bold, "#0000000   00000.000 s", _l.InfoRight.Size, _l.InfoRight.Height * 0.75f);
+        _fInfoRow = a.Size <= b.Size ? a : b;
+        (a.Size <= b.Size ? b : a).Dispose();
+
+        // Totes les etiquetes amb la mateixa mida (la de la que menys hi cap)
+        float labelMax = _l.LadderLabel.Height * 0.8f;
+        (string t, SizeF s)[] labels =
+        {
+            (CircleText, _l.CircleLabel.Size), (FlashText, _l.FlashLabel.Size),
+            (_ladderText, _l.LadderLabel.Size), (_scanText, _l.ScanLabel.Size), (_codeText, _l.CodeLabel.Size),
+        };
+        float labelSize = labelMax;
+        foreach (var (t, s) in labels)
+        {
+            using var f = Fit(g, FontStyle.Regular, t, s, labelMax);
+            labelSize = Math.Min(labelSize, f.Size);
+        }
+        _fLabel = new Font(Mono, labelSize, FontStyle.Regular, GraphicsUnit.Pixel);
+
+        _fBeep = Fit(g, FontStyle.Bold, "BEEP", new SizeF(_l.FlashBox.Width * 0.8f, _l.FlashBox.Height * 0.5f), float.MaxValue);
+        var box = LadderBox(0);
+        _fLadder = Fit(g, FontStyle.Bold, (n - 1).ToString(), new SizeF(box.Width * 0.9f, box.Height * 0.8f), 28 * _u);
+
+        DrawStatic(g);
     }
+
+    /// <summary>La mida de lletra més gran (≤ maxPx) amb què <paramref name="text"/> cap a <paramref name="box"/>.</summary>
+    private static Font Fit(Graphics g, FontStyle style, string text, SizeF box, float maxPx)
+    {
+        float size = Math.Max(5f, Math.Min(maxPx, box.Height));
+        while (true)
+        {
+            var f = new Font(Mono, size, style, GraphicsUnit.Pixel);
+            var m = g.MeasureString(text, f);
+            if ((m.Width <= box.Width && m.Height <= box.Height * 1.05f) || size <= 5f) return f;
+            f.Dispose();
+            size = Math.Max(5f, size * 0.94f);
+        }
+    }
+
+    private RectangleF LadderBox(int i)
+    {
+        int n = _rate.Nominal;
+        float boxW = _l.Ladder.Width / n, gap = Math.Max(1, boxW * 0.12f);
+        return new RectangleF(_l.Ladder.X + i * boxW + gap / 2, _l.Ladder.Y, boxW - gap, _l.Ladder.Height);
+    }
+
+    private bool LadderNumbers => LadderBox(0).Width >= 12 * _u && _fLadder.Size >= 7;
 
     // ------------------------------------------------------------------ estàtic
 
-    private void DrawStatic(Graphics g, string sourceName)
+    private void DrawStatic(Graphics g)
     {
         g.Clear(Bg);
         float W = _w, H = _h;
         int n = _rate.Nominal;
+        var l = _l;
 
-        // Quadrícula de fons i creu central
-        using (var pen = new Pen(Grid, Math.Max(1, _u)))
-        {
-            for (int i = 1; i < 16; i++) g.DrawLine(pen, W * i / 16f, 0, W * i / 16f, H);
-            for (int i = 1; i < 9; i++) g.DrawLine(pen, 0, H * i / 9f, W, H * i / 9f);
-        }
+        // Vora i marques de centre
         using (var pen = new Pen(Color.FromArgb(70, 70, 80), Math.Max(1, 2 * _u)))
         {
-            g.DrawLine(pen, W / 2, 0, W / 2, 0.08f * H);
-            g.DrawLine(pen, W / 2, H - 0.02f * H, W / 2, H);
             g.DrawRectangle(pen, 1, 1, W - 3, H - 3);
+            g.DrawLine(pen, W / 2, 0, W / 2, 0.012f * H);
+            g.DrawLine(pen, W / 2, H - 0.012f * H, W / 2, H);
+            g.DrawLine(pen, 0, H / 2, 0.012f * H, H / 2);
+            g.DrawLine(pen, W - 0.012f * H, H / 2, W, H / 2);
         }
 
         // Capçalera
-        g.DrawString("TIMETEST NDI", _fTitle, _bAccent, _header, _left);
-        string info = $"{sourceName}  ·  {_w}x{_h}  ·  {_rate.Label} fps{(_dropFrame ? " DF" : "")}";
-        g.DrawString(info, _fInfo, _bDim, _header, _right);
+        g.DrawString("TIMETEST NDI", _fTitle, _bAccent, l.HeaderTitle, _left);
+        g.DrawString(_headerInfo, _fHeaderInfo, _bDim, l.HeaderInfo, _right);
+
+        // Panells de fons
+        g.FillRectangle(_bPanel, l.MainPanel);
+        g.FillRectangle(_bPanel, l.InfoPanel);
 
         // Cercle d'escombrat: una volta per segon, una marca per quadre
-        var c = _circleCenter;
-        float r = _circleR;
+        var c = l.CircleCenter;
+        float r = l.CircleR;
         using (var penRing = new Pen(Color.FromArgb(90, 90, 100), Math.Max(1, 3 * _u)))
             g.DrawEllipse(penRing, c.X - r, c.Y - r, 2 * r, 2 * r);
         using (var penTick = new Pen(Color.FromArgb(140, 140, 150), Math.Max(1, 2 * _u)))
         {
             for (int i = 0; i < n; i++)
             {
-                double a = -Math.PI / 2 + 2 * Math.PI * i / n;
-                bool major = i % 5 == 0;
-                float r1 = r * (major ? 1.06f : 1.02f), r2 = r * 1.12f;
+                double ang = -Math.PI / 2 + 2 * Math.PI * i / n;
+                float r1 = r * (i % 5 == 0 ? 1.04f : 1.07f), r2 = l.CircleTickR;
                 g.DrawLine(penTick,
-                    c.X + (float)Math.Cos(a) * r1, c.Y + (float)Math.Sin(a) * r1,
-                    c.X + (float)Math.Cos(a) * r2, c.Y + (float)Math.Sin(a) * r2);
+                    c.X + (float)Math.Cos(ang) * r1, c.Y + (float)Math.Sin(ang) * r1,
+                    c.X + (float)Math.Cos(ang) * r2, c.Y + (float)Math.Sin(ang) * r2);
             }
         }
-        g.DrawString("1 volta = 1 s", _fSmall, _bDim,
-            new RectangleF(c.X - r, c.Y + r * 1.13f, 2 * r, 24 * _u + 4), _center);
+        g.DrawString(CircleText, _fLabel, _bDim, l.CircleLabel, _center);
 
         // Caixa de flaix
         using (var pen = new Pen(Color.FromArgb(120, 120, 130), Math.Max(1, 3 * _u)))
-            g.DrawRectangle(pen, _flashBox.X, _flashBox.Y, _flashBox.Width, _flashBox.Height);
-        g.DrawString("FLAIX + BEEP", _fSmall, _bDim,
-            new RectangleF(_flashBox.X, _flashBox.Bottom + 2, _flashBox.Width, 24 * _u + 4), _center);
+            g.DrawRectangle(pen, l.FlashBox.X, l.FlashBox.Y, l.FlashBox.Width, l.FlashBox.Height);
+        g.DrawString(FlashText, _fLabel, _bDim, l.FlashLabel, _center);
 
         // Escala de quadres
-        DrawBandLabel(g, _ladder, $"ESCALA DE QUADRES (0..{n - 1})");
-        float boxW = _ladder.Width / n, gap = Math.Max(1, boxW * 0.12f);
+        g.DrawString(_ladderText, _fLabel, _bDim, l.LadderLabel, _left);
         using (var pen = new Pen(Color.FromArgb(80, 80, 90), Math.Max(1, _u)))
         {
             for (int i = 0; i < n; i++)
             {
-                var rc = new RectangleF(_ladder.X + i * boxW + gap / 2, _ladder.Y, boxW - gap, _ladder.Height);
+                var rc = LadderBox(i);
                 g.DrawRectangle(pen, rc.X, rc.Y, rc.Width, rc.Height);
-                if (boxW >= 14 * _u)
-                    g.DrawString(i.ToString(), _fLadder, _bDim, rc, _center);
+                if (LadderNumbers) g.DrawString(i.ToString(), _fLadder, _bDim, rc, _center);
             }
         }
 
         // Banda d'escombrat
-        DrawBandLabel(g, _scanBand, "BARRA D'ESCOMBRAT (un pas per quadre)");
-        using (var b = new SolidBrush(Color.FromArgb(28, 28, 34)))
-            g.FillRectangle(b, _scanBand);
+        g.DrawString(_scanText, _fLabel, _bDim, l.ScanLabel, _left);
+        g.FillRectangle(_bPanel, l.ScanBand);
         using (var pen = new Pen(Color.FromArgb(110, 110, 120), Math.Max(1, _u)))
         {
-            float step = _scanBand.Width / n;
+            float step = l.ScanBand.Width / n;
             for (int i = 0; i <= n; i++)
             {
-                float x = _scanBand.X + i * step;
-                float len = i % 5 == 0 ? _scanBand.Height * 0.25f : _scanBand.Height * 0.12f;
-                g.DrawLine(pen, x, _scanBand.Bottom - len, x, _scanBand.Bottom);
+                float x = l.ScanBand.X + i * step;
+                float len = l.ScanBand.Height * (i % 5 == 0 ? 0.22f : 0.11f);
+                g.DrawLine(pen, x, l.ScanBand.Bottom - len, x, l.ScanBand.Bottom);
             }
         }
 
@@ -173,19 +202,13 @@ internal sealed class PatternRenderer : IDisposable
             Color.FromArgb(0, 191, 0), Color.FromArgb(191, 0, 191), Color.FromArgb(191, 0, 0),
             Color.FromArgb(0, 0, 191), Color.FromArgb(0, 0, 0),
         };
-        float bw = _bars.Width / bars.Length;
+        float bw = l.Bars.Width / bars.Length;
         for (int i = 0; i < bars.Length; i++)
-            using (var b = new SolidBrush(bars[i]))
-                g.FillRectangle(b, _bars.X + i * bw, _bars.Y, bw + 1, _bars.Height);
+            using (var br = new SolidBrush(bars[i]))
+                g.FillRectangle(br, l.Bars.X + i * bw, l.Bars.Y, bw + 1, l.Bars.Height);
 
         // Codi binari
-        DrawBandLabel(g, _code, $"CODI BINARI DEL QUADRE ({CodeBits} bits, MSB a l'esquerra)");
-    }
-
-    private void DrawBandLabel(Graphics g, RectangleF band, string text)
-    {
-        var rc = new RectangleF(band.X, band.Y - 26 * _u - 4, band.Width, 26 * _u);
-        g.DrawString(text, _fSmall, _bDim, rc, _left);
+        g.DrawString(_codeText, _fLabel, _bDim, l.CodeLabel, _left);
     }
 
     // ------------------------------------------------------------------ dinàmic
@@ -196,58 +219,57 @@ internal sealed class PatternRenderer : IDisposable
     {
         target.CopyFrom(_background);
         var g = target.Graphics;
+        var l = _l;
         int n = _rate.Nominal;
         int f = (int)(frame % n);
 
-        // Vora que parpelleja amb el flaix
+        // Flaix: caixa blanca i vora de tota la imatge
         if (flash)
         {
-            using var pen = new Pen(Color.White, Math.Max(2, 10 * _u));
-            g.DrawRectangle(pen, pen.Width / 2, pen.Width / 2, _w - pen.Width, _h - pen.Width);
-            g.FillRectangle(_bFlash, _flashBox);
-            g.DrawString("BEEP", _fMid, _bBlack, _flashBox, _center);
+            float pw = Math.Max(2, 8 * _u);
+            using var pen = new Pen(Color.White, pw);
+            g.DrawRectangle(pen, pw / 2, pw / 2, _w - pw, _h - pw);
+            g.FillRectangle(_bText, l.FlashBox);
+            g.DrawString("BEEP", _fBeep, _bBlack, l.FlashBox, _center);
         }
 
         // Cercle: recorregut acumulat + segment del quadre actual
-        var c = _circleCenter;
-        float r = _circleR * 0.97f;
-        var circleRect = new RectangleF(c.X - r, c.Y - r, 2 * r, 2 * r);
+        var c = l.CircleCenter;
+        float r = l.CircleR * 0.97f;
         float seg = 360f / n;
-        if (f > 0) g.FillPie(_bAccentDim, circleRect.X, circleRect.Y, circleRect.Width, circleRect.Height, -90f, f * seg);
-        g.FillPie(_bHighlight, circleRect.X, circleRect.Y, circleRect.Width, circleRect.Height, -90f + f * seg, seg);
+        if (f > 0) g.FillPie(_bAccentDim, c.X - r, c.Y - r, 2 * r, 2 * r, -90f, f * seg);
+        g.FillPie(_bHighlight, c.X - r, c.Y - r, 2 * r, 2 * r, -90f + f * seg, seg);
         using (var penHand = new Pen(Color.White, Math.Max(1, 3 * _u)))
         {
-            double a = (-90.0 + (f + 0.5) * seg) * Math.PI / 180.0;
-            g.DrawLine(penHand, c.X, c.Y, c.X + (float)Math.Cos(a) * r, c.Y + (float)Math.Sin(a) * r);
+            double ang = (-90.0 + (f + 0.5) * seg) * Math.PI / 180.0;
+            g.DrawLine(penHand, c.X, c.Y, c.X + (float)Math.Cos(ang) * r, c.Y + (float)Math.Sin(ang) * r);
         }
 
         // Número de quadre dins el segon i timecode
-        string fmt = n >= 100 ? "000" : "00";
-        g.DrawString(f.ToString(fmt), _fBig, flash ? _bHighlight : _bText, _bigNumber, _center);
-        g.DrawString(_rate.Timecode(frame, _dropFrame), _fTc, _bAccent, _timecode, _center);
+        g.DrawString(f.ToString(_digits), _fBig, flash ? _bHighlight : _bText, l.BigNumber, _center);
+        g.DrawString(_rate.Timecode(frame, _dropFrame), _fTc, _bAccent, l.Timecode, _center);
 
         // Escala de quadres
-        float boxW = _ladder.Width / n, gap = Math.Max(1, boxW * 0.12f);
-        var box = new RectangleF(_ladder.X + f * boxW + gap / 2, _ladder.Y, boxW - gap, _ladder.Height);
+        var box = LadderBox(f);
         g.FillRectangle(_bHighlight, box);
-        if (boxW >= 14 * _u) g.DrawString(f.ToString(), _fLadder, _bBlack, box, _center);
+        if (LadderNumbers) g.DrawString(f.ToString(), _fLadder, _bBlack, box, _center);
 
         // Barra d'escombrat
-        float step = _scanBand.Width / n;
-        g.FillRectangle(_bText, _scanBand.X + f * step, _scanBand.Y, Math.Max(2, step), _scanBand.Height * 0.72f);
+        float step = l.ScanBand.Width / n;
+        g.FillRectangle(_bText, l.ScanBand.X + f * step, l.ScanBand.Y, Math.Max(2, step), l.ScanBand.Height * 0.74f);
 
         // Rellotge del PC i comptador absolut
         double secs = (double)frame * _rate.D / _rate.N;
-        g.DrawString($"PC {now:HH:mm:ss.fff}", _fMid, _bText, _infoRow, _left);
-        g.DrawString($"#{frame:0000000}  {secs,9:0.000} s", _fMid, _bText, _infoRow, _right);
+        g.DrawString($"PC {now:HH:mm:ss.fff}", _fInfoRow, _bText, l.InfoLeft, _left);
+        g.DrawString($"#{frame:0000000}   {secs,9:0.000} s", _fInfoRow, _bText, l.InfoRight, _right);
 
         // Codi binari
-        float cw = _code.Width / CodeBits;
+        float cw = l.Code.Width / CodeBits;
         long code = frame & ((1L << CodeBits) - 1);
         for (int i = 0; i < CodeBits; i++)
         {
             bool bit = ((code >> (CodeBits - 1 - i)) & 1) != 0;
-            g.FillRectangle(bit ? _bText : _bCodeOff, _code.X + i * cw + 1, _code.Y, cw - 2, _code.Height);
+            g.FillRectangle(bit ? _bText : _bCodeOff, l.Code.X + i * cw + 1, l.Code.Y, cw - 2, l.Code.Height);
         }
 
         g.Flush(FlushIntention.Sync);
@@ -258,8 +280,9 @@ internal sealed class PatternRenderer : IDisposable
         _background.Dispose();
         foreach (var d in new IDisposable[]
                  {
-                     _fTitle, _fInfo, _fBig, _fTc, _fMid, _fSmall, _fLadder, _bText, _bDim, _bAccent,
-                     _bAccentDim, _bHighlight, _bFlash, _bBlack, _bCodeOff, _center, _left, _right,
+                     _fTitle, _fHeaderInfo, _fBig, _fTc, _fInfoRow, _fLabel, _fBeep, _fLadder,
+                     _bText, _bDim, _bAccent, _bAccentDim, _bHighlight, _bBlack, _bCodeOff, _bPanel,
+                     _center, _left, _right,
                  })
             d.Dispose();
     }
