@@ -41,8 +41,9 @@ internal sealed class PatternRenderer : IDisposable
     private static readonly Color Bg = Color.FromArgb(16, 16, 20);
 
     private readonly string _headerInfo, _ladderText, _scanText, _codeText;
-    private const string CircleText = "1 volta = 1 segon";
-    private const string FlashText = "FLAIX + BEEP";
+    private const string Title = "EMET NDI TIMER";
+    private readonly string CircleText = Loc.T("PatCircle");
+    private readonly string FlashText = Loc.T("PatFlash");
 
     public PatternRenderer(int width, int height, FrameRate rate, bool dropFrame, string sourceName)
     {
@@ -56,14 +57,14 @@ internal sealed class PatternRenderer : IDisposable
         _digits = n >= 100 ? "000" : "00";
 
         _headerInfo = $"{sourceName}  ·  {_w}x{_h}  ·  {_rate.Label} fps{(_dropFrame ? " DF" : "")}";
-        _ladderText = $"ESCALA DE QUADRES  0–{n - 1}";
-        _scanText = "BARRA D'ESCOMBRAT  ·  un pas per quadre";
-        _codeText = $"CODI BINARI DEL QUADRE  ·  {CodeBits} bits, MSB a l'esquerra";
+        _ladderText = Loc.F("PatLadder", n - 1);
+        _scanText = Loc.T("PatScan");
+        _codeText = Loc.F("PatCode", CodeBits);
 
         _background = new FrameBuffer(width, height);
         var g = _background.Graphics;
 
-        _fTitle = Fit(g, FontStyle.Bold, "TIMETEST NDI", _l.HeaderTitle.Size, _l.HeaderTitle.Height * 0.8f);
+        _fTitle = Fit(g, FontStyle.Bold, Title, _l.HeaderTitle.Size, _l.HeaderTitle.Height * 0.8f);
         _fHeaderInfo = Fit(g, FontStyle.Regular, _headerInfo, _l.HeaderInfo.Size, _l.HeaderTitle.Height * 0.5f);
         _fBig = Fit(g, FontStyle.Bold, _digits, _l.BigNumber.Size, float.MaxValue);
         _fTc = Fit(g, FontStyle.Bold, n >= 100 ? "00:00:00:000" : "00:00:00:00", _l.Timecode.Size, float.MaxValue);
@@ -139,7 +140,7 @@ internal sealed class PatternRenderer : IDisposable
         }
 
         // Capçalera
-        g.DrawString("TIMETEST NDI", _fTitle, _bAccent, l.HeaderTitle, _left);
+        g.DrawString(Title, _fTitle, _bAccent, l.HeaderTitle, _left);
         g.DrawString(_headerInfo, _fHeaderInfo, _bDim, l.HeaderInfo, _right);
 
         // Panells de fons

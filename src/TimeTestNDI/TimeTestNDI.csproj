@@ -12,9 +12,15 @@
     <AssemblyName>TimeTestNDI</AssemblyName>
     <RootNamespace>TimeTestNDI</RootNamespace>
     <Version>1.0.0</Version>
-    <Product>TimeTest NDI</Product>
+    <Product>EMET NDI TIMER</Product>
+    <AssemblyTitle>EMET NDI TIMER</AssemblyTitle>
+    <Company>EMET</Company>
     <Description>Generador de patró de proves de timing per NDI</Description>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\emet_logo.png" LogicalName="TimeTestNDI.Assets.emet_logo.png" />
+  </ItemGroup>
 
 </Project>

@@ -36,20 +36,22 @@ jobs:
 
       - name: Zip
         shell: pwsh
-        run: Compress-Archive -Path publish/TimeTestNDI.exe, README.md -DestinationPath TimeTestNDI-win-x64.zip
+        run: |
+          Copy-Item publish/TimeTestNDI.exe publish/EMET-NDI-TIMER.exe
+          Compress-Archive -Path publish/EMET-NDI-TIMER.exe, README.md -DestinationPath EMET-NDI-TIMER-win-x64.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TimeTestNDI-win-x64
-          path: TimeTestNDI-win-x64.zip
+          name: EMET-NDI-TIMER-win-x64
+          path: EMET-NDI-TIMER-win-x64.zip
 
       - name: Release
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
-          name: TimeTest NDI ${{ steps.ver.outputs.version }}
+          name: EMET NDI TIMER ${{ steps.ver.outputs.version }}
           files: |
-            TimeTestNDI-win-x64.zip
-            publish/TimeTestNDI.exe
+            EMET-NDI-TIMER-win-x64.zip
+            publish/EMET-NDI-TIMER.exe
           generate_release_notes: true

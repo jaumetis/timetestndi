@@ -5,7 +5,8 @@ namespace TimeTestNDI;
 /// <summary>Configuració desada a %AppData%\TimeTestNDI\settings.json.</summary>
 public sealed class AppSettings
 {
-    public string Name { get; set; } = "TimeTest NDI";
+    public string Name { get; set; } = "EMET NDI TIMER";
+    public string? Language { get; set; }   // "ca" / "es" / "en" (null = segons Windows)
     public string Groups { get; set; } = "";
     public int Width { get; set; } = 1920;
     public int Height { get; set; } = 1080;

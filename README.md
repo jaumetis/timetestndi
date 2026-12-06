@@ -1,4 +1,6 @@
-# TimeTest NDI
+# EMET NDI TIMER
+
+*(abans TimeTest NDI)* · Interfície en català, castellà i anglès (el patró NDI també surt en l'idioma triat).
 
 App per a Windows que emet per **NDI** un patró de proves per mesurar **latència, sincronia àudio/vídeo i quadres perduts o duplicats**. La resolució i els FPS es poden ajustar.
 
@@ -41,7 +43,7 @@ dotnet publish src/TimeTestNDI/TimeTestNDI.csproj -c Release -r win-x64 --self-c
 
 També es pot obrir `TimeTestNDI.sln` amb Visual Studio 2022 (cal .NET 8 SDK).
 
-Cada cop que es puja codi a `main`, GitHub Actions compila l'exe i publica una **Release** nova (v1.0.N) amb `TimeTestNDI.exe` i el zip. La trobaràs a la dreta de la pàgina del repositori, a l'apartat *Releases*.
+Cada cop que es puja codi a `main`, GitHub Actions compila l'exe i publica una **Release** nova (v1.0.N) amb `EMET-NDI-TIMER.exe` i el zip. La trobaràs a la dreta de la pàgina del repositori, a l'apartat *Releases*.
 
 ## Com funciona
 

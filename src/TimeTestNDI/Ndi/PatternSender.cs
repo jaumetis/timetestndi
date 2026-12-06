@@ -63,7 +63,7 @@ public sealed class PatternSender : IDisposable
             if (_ndiInitialized) return;
             NdiInterop.EnsureResolver();
             if (!NdiInterop.Initialize())
-                throw new InvalidOperationException("NDI no s'ha pogut inicialitzar (CPU no compatible?).");
+                throw new InvalidOperationException(Loc.T("ErrNdiInit"));
             _ndiInitialized = true;
         }
     }
@@ -111,7 +111,7 @@ public sealed class PatternSender : IDisposable
                 clock_audio = false,
             };
             sender = NdiInterop.SendCreateInstance(ref create);
-            if (sender == IntPtr.Zero) throw new InvalidOperationException("No s'ha pogut crear l'emissor NDI.");
+            if (sender == IntPtr.Zero) throw new InvalidOperationException(Loc.T("ErrNdiCreate"));
 
             renderer = new PatternRenderer(_s.Width, _s.Height, _s.Rate, _s.DropFrame, _s.Name);
             // Doble buffer: NDI fa servir el buffer enviat en asíncron fins a la crida següent.
@@ -121,7 +121,7 @@ public sealed class PatternSender : IDisposable
         }
         catch (DllNotFoundException)
         {
-            Failed?.Invoke("No s'ha trobat Processing.NDI.Lib.x64.dll. Instal·la l'NDI Runtime o NDI Tools (ndi.video).");
+            Failed?.Invoke(Loc.T("ErrNdiDll"));
         }
         catch (Exception ex)
         {
